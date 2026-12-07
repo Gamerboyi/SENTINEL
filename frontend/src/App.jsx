@@ -54,6 +54,8 @@ function Icon({ name, size = 18, className = "" }) {
     network: <><circle cx="12" cy="5" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="18" r="2" /><path d="m11 7-5 9m7-9 5 9M7 18h10" /></>,
     terminal: <><path d="m4 17 6-5-6-5m8 10h8" /></>,
     spark: <><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z" /><path d="m19 14 1 2.5 2 1-2 1L19 21l-1-2.5-2-1 2-1 1-2.5Z" /></>,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>,
+    moon: <><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z" /></>,
   };
   return <svg {...shared}>{paths[name] || paths.pulse}</svg>;
 }
@@ -221,7 +223,7 @@ function useApiStatus() {
   return status;
 }
 
-function Header({ view, onNavigate, apiStatus }) {
+function Header({ view, onNavigate, apiStatus, theme, onToggleTheme }) {
   const links = [
     ["home", "Overview"],
     ["cve", "CVE intelligence"],
@@ -238,10 +240,16 @@ function Header({ view, onNavigate, apiStatus }) {
           <button key={id} className={`nav-link ${view === id ? "active" : ""}`} type="button" onClick={() => onNavigate(id)}>{label}</button>
         ))}
       </nav>
-      <div className="api-indicator">
-        <span className={`api-light api-${apiStatus}`} />
-        <span className="api-label">API {apiStatus === "checking" ? "CHECKING" : apiStatus.toUpperCase()}</span>
-        <span className="api-address">127.0.0.1:8000</span>
+      <div className="header-tools">
+        <div className="api-indicator">
+          <span className={`api-light api-${apiStatus}`} />
+          <span className="api-label">API {apiStatus === "checking" ? "CHECKING" : apiStatus.toUpperCase()}</span>
+          <span className="api-address">127.0.0.1:8000</span>
+        </div>
+        <button className="theme-toggle" type="button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+          <Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
+          <span>{theme === "dark" ? "LIGHT" : "DARK"}</span>
+        </button>
       </div>
     </header>
   );
@@ -275,7 +283,11 @@ function Landing({ onNavigate, apiStatus }) {
             <div className="radar-cross cross-x" />
             <div className="radar-cross cross-y" />
             <div className="radar-sweep" />
-            <span className="radar-core" />
+            <div className="radar-sphere" aria-hidden="true">
+              <span className="sphere-orbit sphere-orbit-a" />
+              <span className="sphere-orbit sphere-orbit-b" />
+              <span className="sphere-highlight" />
+            </div>
             <span className="radar-point point-one"><i /></span>
             <span className="radar-point point-two"><i /></span>
             <span className="radar-point point-three"><i /></span>
@@ -654,17 +666,22 @@ function Footer({ onNavigate }) {
 
 export default function App() {
   const [view, setView] = useState("home");
+  const [theme, setTheme] = useState(() => window.localStorage.getItem("sentinel-theme") === "light" ? "light" : "dark");
   const apiStatus = useApiStatus();
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("sentinel-theme", theme);
+  }, [theme]);
   const navigate = (nextView) => {
     setView(nextView);
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <div className="ambient-glow glow-one" /><div className="ambient-glow glow-two" />
       <div className="page-frame">
-        <Header view={view} onNavigate={navigate} apiStatus={apiStatus} />
+        <Header view={view} onNavigate={navigate} apiStatus={apiStatus} theme={theme} onToggleTheme={() => setTheme((value) => value === "dark" ? "light" : "dark")} />
         <main>
           <div hidden={view !== "home"}><Landing onNavigate={navigate} apiStatus={apiStatus} /></div>
           <div hidden={view !== "cve"}><CVEView onBack={() => navigate("home")} /></div>
