@@ -99,3 +99,17 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173`. The frontend calls `http://127.0.0.1:8000` directly. To change that address, copy `.env.example` to `.env.local` inside `frontend/` and set `VITE_API_BASE_URL`. FastAPI's CORS configuration allows the Vite development origins on port 5173. Vite 7 requires Node.js 20.19+ or 22.12+.
+
+## Vercel deployment
+
+This repository is configured as one Vercel project with two services on one deployment domain:
+
+- **`app`** builds the FastAPI backend from the repository root using `main:app` and `requirements.txt`.
+- **`frontend`** builds the Vite app from `frontend/`.
+- Requests under `/analyze/`, plus `/openapi.json`, `/docs`, and `/redoc`, route to `app`. All other paths route to `frontend`.
+
+In the Vercel project dashboard, set the project's **Framework Preset** to **Services** and add `GROQ_API_KEY` plus `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) under **Settings → Environment Variables**. Choose the environments where you want the app available, then deploy. The two services share the deployment URL, so the frontend makes same-origin API requests; `CORS_ALLOWED_ORIGINS` and `VITE_API_BASE_URL` are not needed for the Vercel deployment. The `.env.example` value for `VITE_API_BASE_URL` is for local development.
+
+No service binding is configured because the React app runs in the user's browser and calls the public same-origin `/analyze/...` paths through the rewrites. Vercel bindings are available only to server-side functions at runtime; they cannot be read by the static Vite build or browser code. If a server-side frontend function is added later to call the API privately, declare the binding on that caller.
+
+The backend function is configured for a 300-second maximum duration for compatibility with Vercel Hobby. Pro/Enterprise can use longer function durations. The actual bundled dependency size should be checked in the Vercel build logs; a local installed-package estimate was about 86 MiB, not a measurement of Vercel's final bundle. The default function request-body limit is 4.5 MB, which applies to log uploads.

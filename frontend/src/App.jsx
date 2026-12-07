@@ -1,7 +1,10 @@
 import React from 'react';
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const API_BASE = (import.meta.env.PROD
+  ? ""
+  : import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "");
 const CVE_STAGES = [
   { id: "fetching", label: "Fetch CVEs", hint: "Querying the NVD feed" },
   { id: "analyzing", label: "Analyze", hint: "Reviewing records with the configured LLM" },
@@ -180,10 +183,14 @@ function ErrorNotice({ error, onDismiss }) {
 function formatApiError(detail) {
   const raw = typeof detail === "string" ? detail : "The backend returned an unexpected response.";
   if (/set GROQ_API_KEY and\/or GEMINI_API_KEY/i.test(raw) || /no llm provider key/i.test(raw)) {
-    return "No model key is configured. In the backend terminal, set GROQ_API_KEY or GEMINI_API_KEY (or both for fallback), then restart FastAPI.";
+    return import.meta.env.PROD
+      ? "No model key is configured. Add GROQ_API_KEY and GEMINI_API_KEY in the Vercel project's Environment Variables, then redeploy."
+      : "No model key is configured. Set GROQ_API_KEY and/or GEMINI_API_KEY in your local environment, then restart FastAPI.";
   }
   if (/fetch failed|failed to fetch|networkerror|network request failed/i.test(raw)) {
-    return `Could not reach the FastAPI service at ${API_BASE}. Start the backend with uvicorn main:app --reload and check the API address.`;
+    return import.meta.env.PROD
+      ? "Could not reach the analysis API. Check that the Vercel deployment completed and inspect its function logs."
+      : `Could not reach the FastAPI service at ${API_BASE}. Start the backend with uvicorn main:app --reload and check the API address.`;
   }
   if (/NVD|429|rate limit/i.test(raw)) {
     return "The NVD lookup did not complete. It may be temporarily unavailable or rate-limited; wait a moment and retry.";

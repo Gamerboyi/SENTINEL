@@ -1,0 +1,41 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "fastapi",
+      "entrypoint": "main:app",
+      "functions": {
+        "main.py": {
+          "maxDuration": 300
+        }
+      }
+    },
+    "frontend": {
+      "root": "frontend",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/analyze/(.*)",
+      "destination": { "service": "app" }
+    },
+    {
+      "source": "/openapi.json",
+      "destination": { "service": "app" }
+    },
+    {
+      "source": "/docs(.*)",
+      "destination": { "service": "app" }
+    },
+    {
+      "source": "/redoc(.*)",
+      "destination": { "service": "app" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "frontend" }
+    }
+  ]
+}
