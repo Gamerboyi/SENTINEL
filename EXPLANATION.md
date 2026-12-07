@@ -9,9 +9,11 @@
 - **7. Report Agent combines the results.** It counts the model's severity labels and builds one JSON object containing the query, CVE details, analysis, totals, and a readable Markdown summary.
 - **8. FastAPI returns the report.** The endpoint sends that JSON object to the caller. Console logs identify each agent step and show analyzer progress as CVEs are processed.
 
+Both analysis endpoints accept optional environment context. The analyzer appends non-empty context to its prompt, and each JSON response and Markdown summary includes the provided value.
+
 ## Log-upload pipeline
 
-- **1. Upload a text log.** `POST /analyze/log-upload` accepts a multipart upload in the `file` field. A short ready-to-use sample is in `sample_security.log`.
+- **1. Provide a text log.** `POST /analyze/log-upload` accepts a multipart upload in the `file` field or pasted content in the `log_text` field. Both inputs enter the same parser and analysis pipeline. A short ready-to-use sample is in `sample_security.log`.
 - **2. Log Parser Agent detects the format.** It checks for Apache/Nginx access-log structure and auth/SSH messages. If neither pattern is present, it treats lines as generic text. It still extracts recognizable timestamps, IP addresses, requests/actions, status/results, and common product/version strings.
 - **3. Rule-Based Detector Agent scans without an LLM.** It groups timestamped failed auth events and HTTP 401/403 results by source IP. Five events from one IP within 60 seconds trigger a brute-force finding by default; `LOG_BRUTE_FORCE_THRESHOLD` and `LOG_BRUTE_FORCE_WINDOW_SECONDS` change those settings. It also flags common SQL injection, XSS, and path-traversal patterns, plus versions below a short local baseline list.
 - **4. CVE Cross-Reference Agent searches NVD.** For each distinct extracted software/version, it reuses the existing NVD fetch-and-normalize function with a keyword query and no published-date window. It merges returned CVEs into known-vulnerability findings. The prototype requests at most five matching CVEs for each version.

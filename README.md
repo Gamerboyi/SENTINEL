@@ -41,6 +41,8 @@ FastAPI's interactive docs are at `http://127.0.0.1:8000/docs`.
 
 ## Example request
 
+You can optionally pass environment context with the `context` query parameter; the report echoes it in JSON and Markdown and the analyzer uses it when classifying risk and proposing next steps.
+
 Fetch CVEs published in the last seven days:
 
 ```bash
@@ -58,6 +60,8 @@ The response includes the query, count of CVEs analyzed, severity totals, normal
 If a Groq batch fails with `tool_use_failed`, the analyzer retries it once with `tool_choice=auto`. If that retry or another Groq call fails, it switches to Gemini. The Uvicorn logs show batch failures, fallback paths, and the provider that returned the final structured results.
 
 ## Log upload
+
+The dashboard supports both file upload and pasted log text. The API accepts a file in the `file` field or plain text in the `log_text` multipart field; both follow the same analysis path. Add an optional `context` form field to tailor the analyzer's severity and recommendations.
 
 Upload a plain-text `.log` file as multipart form field `file`. The parser recognizes Apache/Nginx combined access lines, auth/SSH syslog lines, and falls back to scanning unrecognized text. It extracts timestamps, source IPs, request/action text, status/result, and common `product/version` tokens.
 

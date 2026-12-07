@@ -349,6 +349,7 @@ function CVECard({ cve, index }) {
 function CVEView({ onBack }) {
   const [keyword, setKeyword] = useState("");
   const [daysBack, setDaysBack] = useState("7");
+  const [context, setContext] = useState("");
   const [report, setReport] = useState(null);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
@@ -395,6 +396,7 @@ function CVEView({ onBack }) {
     try {
       const params = new URLSearchParams({ days_back: daysBack });
       if (keyword.trim()) params.set("keyword", keyword.trim());
+      if (context.trim()) params.set("context", context.trim());
       const response = await fetch(`${API_BASE}/analyze/cve-threats?${params.toString()}`, {
         method: "POST",
         headers: { "X-Analysis-ID": analysisId },
@@ -410,7 +412,7 @@ function CVEView({ onBack }) {
       await progressTask;
       setBusy(false);
     }
-  }, [daysBack, keyword]);
+  }, [context, daysBack, keyword]);
 
   const cves = report?.cves || [];
   const counts = report?.severity_counts || {};
@@ -424,6 +426,7 @@ function CVEView({ onBack }) {
             <div className="query-fields">
               <label className="field-group field-keyword"><span>Keyword <small>OPTIONAL</small></span><div className="input-wrap"><Icon name="search" size={17} /><input value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="e.g. Apache, OpenSSH, Microsoft" /></div><small className="field-note">Search across NVD vulnerability records</small></label>
               <label className="field-group field-days"><span>Published within</span><div className="select-wrap"><select value={daysBack} onChange={(event) => setDaysBack(event.target.value)}><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="120">Last 120 days</option></select><Icon name="chevron" size={16} /></div><small className="field-note">Maximum window: 120 days</small></label>
+              <label className="field-group field-context"><span>Add context about your environment — optional</span><div className="input-wrap"><Icon name="shield" size={16} /><input value={context} onChange={(event) => setContext(event.target.value)} placeholder="e.g. internal dev server, not internet-facing" /></div><small className="field-note">Helps tailor severity and recommended next steps</small></label>
             </div>
             <div className="query-footer"><span className="form-hint"><Icon name="network" size={14} /> First NVD result page · LLM analysis per CVE</span><button className="button button-primary" type="submit" disabled={busy}><Icon name={busy ? "pulse" : "search"} size={16} />{busy ? "Analyzing…" : "Run CVE analysis"}<Icon name="arrow" size={15} /></button></div>
           </form>
@@ -478,6 +481,9 @@ function LogFindingCard({ finding, index }) {
 
 function LogView({ onBack }) {
   const [file, setFile] = useState(null);
+  const [inputMode, setInputMode] = useState("file");
+  const [logText, setLogText] = useState("");
+  const [context, setContext] = useState("");
   const [dragging, setDragging] = useState(false);
   const [report, setReport] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -497,13 +503,14 @@ function LogView({ onBack }) {
   const chooseFile = (nextFile) => {
     if (!nextFile) return;
     setFile(nextFile);
+    setInputMode("file");
     setError("");
     setReport(null);
   };
 
-  const analyzeFile = useCallback(async (selectedFile = file) => {
-    if (!selectedFile) {
-      setError("Choose a plain-text .log or .txt file first.");
+  const analyzeLog = useCallback(async (selectedFile = inputMode === "file" ? file : null) => {
+    if (!selectedFile && !logText.trim()) {
+      setError(inputMode === "file" ? "Choose a plain-text .log or .txt file first." : "Paste some plain-text log lines first.");
       return;
     }
     const analysisId = crypto.randomUUID();
@@ -535,7 +542,9 @@ function LogView({ onBack }) {
 
     try {
       const formData = new FormData();
-      formData.append("file", selectedFile, selectedFile.name);
+      if (selectedFile) formData.append("file", selectedFile, selectedFile.name);
+      else formData.append("log_text", logText);
+      if (context.trim()) formData.append("context", context.trim());
       const response = await fetch(`${API_BASE}/analyze/log-upload`, {
         method: "POST",
         headers: { "X-Analysis-ID": analysisId },
@@ -552,7 +561,7 @@ function LogView({ onBack }) {
       await progressTask;
       setBusy(false);
     }
-  }, [file]);
+  }, [context, file, inputMode, logText]);
 
   const runSample = async () => {
     try {
@@ -561,7 +570,7 @@ function LogView({ onBack }) {
       if (!response.ok) throw new Error("The included sample log could not be loaded. Try selecting sample_security.log from the project folder.");
       const sample = new File([await response.blob()], "sample_security.log", { type: "text/plain" });
       chooseFile(sample);
-      await analyzeFile(sample);
+      await analyzeLog(sample);
     } catch (exception) {
       setError(formatApiError(exception.message));
     }
@@ -579,8 +588,12 @@ function LogView({ onBack }) {
     <ToolShell number="02" eyebrow="Endpoint telemetry" title="Log threat analysis" description="Bring a raw access or authentication log. Deterministic checks find suspicious activity, then NVD and LLM analysis add context." onBack={onBack}>
       <div className="tool-layout log-tool-layout">
         <div className="tool-main-column">
-          <section className="query-panel upload-panel">
+          <section className="query-panel upload-panel" data-input-mode={inputMode}>
             <div className="panel-heading"><div><span className="panel-number">01 / INGEST</span><h2>Bring your log into focus</h2></div><button className="sample-button" type="button" onClick={runSample} disabled={busy}><Icon name="spark" size={15} /> Run sample log</button></div>
+            <div className="ingest-mode-tabs" role="tablist" aria-label="Log input mode">
+              <button className={inputMode === "file" ? "is-active" : ""} type="button" role="tab" aria-selected={inputMode === "file"} onClick={() => setInputMode("file")}><Icon name="upload" size={14} /> Upload file</button>
+              <button className={inputMode === "paste" ? "is-active" : ""} type="button" role="tab" aria-selected={inputMode === "paste"} onClick={() => setInputMode("paste")}><Icon name="terminal" size={14} /> Paste text</button>
+            </div>
             <div className={`drop-zone ${dragging ? "is-dragging" : ""} ${file ? "has-file" : ""}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop} onClick={() => inputRef.current?.click()} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); inputRef.current?.click(); } }} role="button" tabIndex={0} aria-label="Choose a plain text log file or drop one here">
               <input ref={inputRef} type="file" accept=".log,.txt,text/plain" hidden onChange={(event) => chooseFile(event.target.files?.[0])} />
               <span className="drop-icon"><Icon name={file ? "file" : "upload"} size={22} /></span>
@@ -588,7 +601,9 @@ function LogView({ onBack }) {
               {file && <span className="remove-file" aria-hidden="true"><Icon name="close" size={16} /></span>}
               {!file && <span className="drop-format">TXT<br />LOG</span>}
             </div>
-            <div className="query-footer upload-footer"><span className="form-hint"><Icon name="shield" size={14} /> Parsed in memory · no log archive</span><button className="button button-primary" type="button" onClick={() => analyzeFile()} disabled={busy || !file}><Icon name={busy ? "pulse" : "terminal"} size={16} />{busy ? "Scanning…" : "Analyze log"}<Icon name="arrow" size={15} /></button></div>
+            {inputMode === "paste" && <label className="field-group paste-field"><span>Paste raw log lines</span><textarea className="log-textarea" value={logText} onChange={(event) => { setLogText(event.target.value); setReport(null); }} placeholder="Paste Apache, Nginx, SSH, or other plain-text logs here…" rows={8} /><small className="field-note">The same parser and detection pipeline is used for pasted text and uploaded files</small></label>}
+            <label className="field-group field-context log-context-field"><span>Add context about your environment — optional</span><div className="input-wrap"><Icon name="shield" size={16} /><input value={context} onChange={(event) => setContext(event.target.value)} placeholder="e.g. production, customer-facing, handles payment data" /></div><small className="field-note">Helps tailor severity and recommended next steps</small></label>
+            <div className="query-footer upload-footer"><span className="form-hint"><Icon name="shield" size={14} /> Parsed in memory · no log archive</span><button className="button button-primary" type="button" onClick={() => analyzeLog()} disabled={busy || (inputMode === "file" ? !file : !logText.trim())}><Icon name={busy ? "pulse" : "terminal"} size={16} />{busy ? "Scanning…" : "Analyze log"}<Icon name="arrow" size={15} /></button></div>
           </section>
 
           {busy && <StageTracker stages={LOG_STAGES} progress={progress} elapsed={elapsed} />}

@@ -30,7 +30,7 @@ html { min-width: 320px; scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); }
 button, input, select { font: inherit; }
 button { color: inherit; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 a { color: inherit; }
 ::selection { color: #07100f; background: var(--cyan); }
 
@@ -167,6 +167,7 @@ a { color: inherit; }
 .panel-source i { width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 7px var(--cyan); }
 .query-fields { display: grid; grid-template-columns: minmax(0, 1fr) 215px; gap: 18px; padding: 21px 0 20px; }
 .field-group { display: block; min-width: 0; }
+.field-context { grid-column: 1 / -1; }
 .field-group > span { display: block; margin-bottom: 8px; color: #bcc7c6; font-size: 10px; font-weight: 600; }
 .field-group > span small { margin-left: 5px; color: #708084; font-family: var(--mono); font-size: 7px; font-weight: 400; letter-spacing: .06em; }
 .input-wrap, .select-wrap { position: relative; display: flex; height: 43px; align-items: center; border: 1px solid #29373c; color: #809094; background: #090e11; transition: border-color .2s ease, box-shadow .2s ease; }
@@ -295,7 +296,18 @@ a { color: inherit; }
 .software-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; margin-top: 13px; padding: 11px 14px; border: 1px solid var(--line); background: rgba(13, 18, 22, .75); }
 .software-strip > div { display: flex; flex-wrap: wrap; gap: 6px; }.software-strip code { padding: 5px 7px; border: 1px solid #29363a; color: #a5c6c0; font-family: var(--mono); font-size: 8px; }
 .upload-panel { padding-bottom: 19px; }.sample-button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid rgba(100, 220, 204, .2); color: var(--cyan); background: rgba(100, 220, 204, .04); cursor: pointer; font-size: 9px; transition: border-color .2s ease, background .2s ease; }.sample-button:hover:not(:disabled) { border-color: rgba(100, 220, 204, .6); background: rgba(100, 220, 204, .09); }.sample-button:disabled { cursor: wait; opacity: .5; }
+.ingest-mode-tabs { display: inline-flex; gap: 3px; margin: 16px 0 0; padding: 3px; border: 1px solid #253238; background: #090e11; }
+.ingest-mode-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; border: 1px solid transparent; color: #7c8b8f; background: transparent; cursor: pointer; font-family: var(--mono); font-size: 9px; transition: color .2s ease, border-color .2s ease, background .2s ease; }
+.ingest-mode-tabs button:hover { color: #dce7e4; }
+.ingest-mode-tabs button.is-active { border-color: rgba(100, 220, 204, .25); color: var(--cyan); background: rgba(100, 220, 204, .07); }
+.ingest-mode-tabs svg { flex: 0 0 auto; }
 .drop-zone { position: relative; display: flex; min-height: 144px; align-items: center; gap: 15px; margin: 18px 0 16px; padding: 21px; border: 1px dashed #3a4a4f; background: rgba(8, 13, 15, .62); cursor: pointer; transition: border-color .2s ease, background .2s ease; }
+.upload-panel[data-input-mode="paste"] .drop-zone { display: none; }
+.paste-field { margin: 18px 0 16px; }
+.log-textarea { display: block; width: 100%; min-height: 180px; resize: vertical; border: 1px solid #29373c; padding: 13px 14px; color: #dce7e4; background: #090e11; font-family: var(--mono); font-size: 9px; line-height: 1.7; transition: border-color .2s ease, box-shadow .2s ease; }
+.log-textarea:focus { border-color: rgba(100, 220, 204, .58); box-shadow: 0 0 0 3px rgba(100, 220, 204, .06); outline: 0; }
+.log-textarea::placeholder { color: #56656a; }
+.log-context-field { margin-bottom: 16px; }
 .drop-zone:hover, .drop-zone.is-dragging { border-color: var(--cyan); background: rgba(100, 220, 204, .045); }.drop-zone.has-file { border-style: solid; border-color: rgba(100, 220, 204, .42); }
 .drop-icon { display: grid; width: 47px; height: 47px; flex: 0 0 auto; place-items: center; border: 1px solid #34464a; color: var(--cyan); background: rgba(100, 220, 204, .045); }
 .drop-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }.drop-copy strong { overflow: hidden; color: #e3ece9; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }.drop-copy span { color: #75858a; font-size: 9px; }.drop-copy u { color: var(--cyan); text-decoration: none; }

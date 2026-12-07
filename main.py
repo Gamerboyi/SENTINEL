@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, TypedDict
 
 import httpx
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -144,6 +144,7 @@ class BatchThreatAnalysis(BaseModel):
 
 class PipelineState(TypedDict, total=False):
     keyword: str | None
+    context: str | None
     days_back: int
     total_results: int
     cves: list[dict]
@@ -496,16 +497,22 @@ def analyzer_agent(state: PipelineState) -> dict:
             for cve in batch
         ]
         record_ids = {record["record_id"] for record in batch_records}
+        system_prompt = (
+            "You are a cybersecurity analyst. Analyze every supplied NVD CVE record. "
+            "Base assessments on the provided description and CVSS data. "
+            "The response MUST be made by calling the BatchThreatAnalysis tool defined by the schema. "
+            "Call it exactly once, include exactly one result for every record_id, copy each ID exactly, "
+            "and never answer in prose, code fences, or any text outside that tool call. "
+            "Use plain English, one of Low/Medium/High/Critical, and one practical defensive action per CVE."
+        )
+        context = state.get("context")
+        if context:
+            system_prompt += (
+                f" Additional context from the user about their environment: {context}. "
+                "Factor this into your severity classification and recommended next steps."
+            )
         messages = [
-            (
-                "system",
-                "You are a cybersecurity analyst. Analyze every supplied NVD CVE record. "
-                "Base assessments on the provided description and CVSS data. "
-                "The response MUST be made by calling the BatchThreatAnalysis tool defined by the schema. "
-                "Call it exactly once, include exactly one result for every record_id, copy each ID exactly, "
-                "and never answer in prose, code fences, or any text outside that tool call. "
-                "Use plain English, one of Low/Medium/High/Critical, and one practical defensive action per CVE.",
-            ),
+            ("system", system_prompt),
             (
                 "human",
                 "Return structured analyses for this batch. Every record_id must appear exactly once.\n"
@@ -564,6 +571,9 @@ def report_agent(state: PipelineState) -> dict:
         "## Severity counts",
         "",
     ]
+    context = state.get("context")
+    if context:
+        lines.insert(6, f"- Additional context: {context}")
     lines.extend(f"- {severity}: {severity_counts[severity]}" for severity in SEVERITY_LEVELS)
     lines.extend(["", "## Findings", ""])
 
@@ -592,6 +602,8 @@ def report_agent(state: PipelineState) -> dict:
         "cves": analyzed_cves,
         "markdown_summary": "\n".join(lines),
     }
+    if context:
+        report["context"] = context
     logger.info("[Report Agent] Report complete")
     return {"report": report}
 
@@ -615,15 +627,17 @@ pipeline = build_pipeline()
 def analyze_cve_threats(
     keyword: str | None = None,
     days_back: int = 7,
+    context: str | None = None,
     analysis_id: str | None = Header(default=None, alias="X-Analysis-ID"),
 ) -> dict:
     """Fetch, analyze, and report recent CVEs from the public NVD API."""
     if not 1 <= days_back <= 120:
         raise HTTPException(status_code=400, detail="NVD date filters support 1 to 120 days.")
+    context = context.strip() if context and context.strip() else None
     try:
         result = _invoke_with_progress(
             pipeline,
-            {"keyword": keyword, "days_back": days_back},
+            {"keyword": keyword, "days_back": days_back, "context": context},
             "cve",
             analysis_id,
         )
@@ -703,6 +717,7 @@ EOL_BASELINES = {
 class LogPipelineState(TypedDict, total=False):
     filename: str
     content: str
+    context: str | None
     detected_format: str
     line_count: int
     parsed_entries: list[dict]
@@ -1072,16 +1087,22 @@ def log_analyzer_agent(state: LogPipelineState) -> dict:
             for finding in batch
         ]
         record_ids = {record["record_id"] for record in batch_records}
+        system_prompt = (
+            "You are a cybersecurity analyst reviewing findings from a local log scan. "
+            "Explain each risk in plain English, assign Low, Medium, High, or Critical severity, "
+            "and give concrete defensive next steps. Use supplied NVD CVE descriptions when available. "
+            "The response MUST be made by calling the BatchThreatAnalysis tool defined by the schema. "
+            "Call it exactly once, include exactly one result for every record_id, copy each ID exactly, "
+            "and never answer in prose, code fences, or any text outside that tool call."
+        )
+        context = state.get("context")
+        if context:
+            system_prompt += (
+                f" Additional context from the user about their environment: {context}. "
+                "Factor this into your severity classification and recommended next steps."
+            )
         messages = [
-            (
-                "system",
-                "You are a cybersecurity analyst reviewing findings from a local log scan. "
-                "Explain each risk in plain English, assign Low, Medium, High, or Critical severity, "
-                "and give concrete defensive next steps. Use supplied NVD CVE descriptions when available. "
-                "The response MUST be made by calling the BatchThreatAnalysis tool defined by the schema. "
-                "Call it exactly once, include exactly one result for every record_id, copy each ID exactly, "
-                "and never answer in prose, code fences, or any text outside that tool call.",
-            ),
+            ("system", system_prompt),
             (
                 "human",
                 "Return structured analyses for this batch. Every record_id must appear exactly once.\n"
@@ -1140,6 +1161,9 @@ def log_report_agent(state: LogPipelineState) -> dict:
         "## Severity counts",
         "",
     ]
+    context = state.get("context")
+    if context:
+        lines.insert(7, f"- Additional context: {context}")
     lines.extend(f"- {severity}: {severity_counts[severity]}" for severity in SEVERITY_LEVELS)
     lines.extend(["", "## Findings", ""])
     if not findings:
@@ -1181,6 +1205,8 @@ def log_report_agent(state: LogPipelineState) -> dict:
         "findings": findings,
         "markdown_summary": "\n".join(lines),
     }
+    if context:
+        report["context"] = context
     logger.info("[Log Report Agent] Report complete")
     return {"report": report}
 
@@ -1206,25 +1232,43 @@ log_pipeline = build_log_pipeline()
 
 @app.post("/analyze/log-upload")
 def analyze_log_upload(
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(default=None),
+    log_text: str | None = Form(default=None),
+    context: str | None = Form(default=None),
     analysis_id: str | None = Header(default=None, alias="X-Analysis-ID"),
 ) -> dict:
     """Parse a text log, detect suspicious activity, and cross-reference NVD CVEs."""
-    raw_bytes = file.file.read()
-    if not raw_bytes or not raw_bytes.strip():
-        raise HTTPException(status_code=400, detail="Upload a non-empty plain-text log file.")
-    if b"\x00" in raw_bytes:
-        raise HTTPException(status_code=400, detail="The uploaded file does not look like plain text.")
-    content = raw_bytes.decode("utf-8", errors="replace")
-    if not content.strip():
-        raise HTTPException(status_code=400, detail="Upload a non-empty plain-text log file.")
+    if file is not None:
+        raw_bytes = file.file.read()
+        if not raw_bytes or not raw_bytes.strip():
+            raise HTTPException(status_code=400, detail="Upload a non-empty plain-text log file.")
+        if b"\x00" in raw_bytes:
+            raise HTTPException(status_code=400, detail="The uploaded file does not look like plain text.")
+        content = raw_bytes.decode("utf-8", errors="replace")
+        filename = file.filename or "uploaded.log"
+        input_size = len(raw_bytes)
+    elif log_text is not None:
+        if not log_text.strip():
+            raise HTTPException(status_code=400, detail="Paste non-empty plain-text log content.")
+        if "\x00" in log_text:
+            raise HTTPException(status_code=400, detail="The pasted content does not look like plain text.")
+        content = log_text
+        filename = "pasted_log.txt"
+        input_size = len(log_text.encode("utf-8"))
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either a log file or the log_text form field.",
+        )
 
-    filename = file.filename or "uploaded.log"
-    logger.info("[Log Upload] Received %s (%s bytes)", filename, len(raw_bytes))
+    if not content.strip():
+        raise HTTPException(status_code=400, detail="Upload or paste a non-empty plain-text log.")
+    context = context.strip() if context and context.strip() else None
+    logger.info("[Log Upload] Received %s (%s bytes)", filename, input_size)
     try:
         result = _invoke_with_progress(
             log_pipeline,
-            {"filename": filename, "content": content},
+            {"filename": filename, "content": content, "context": context},
             "log",
             analysis_id,
         )
